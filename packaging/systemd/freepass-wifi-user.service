@@ -1,0 +1,12 @@
+[Unit]
+Description=KT_starbucks captive portal auto-consent agent (user)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/freepass-wifi run
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,38 @@
+#!/bin/sh
+# NetworkManager dispatcher hook for KT_starbucks captive portal
+IFACE="$1"
+ACTION="$2"
+
+case "$IFACE" in
+  ""|none|lo)
+    exit 0
+    ;;
+esac
+
+run_handler() {
+  if command -v logger >/dev/null 2>&1; then
+    /usr/local/bin/freepass-wifi handle "$IFACE" 2>&1 | logger -t freepass-wifi
+  else
+    /usr/local/bin/freepass-wifi handle "$IFACE" >> /var/log/freepass-wifi.log 2>&1
+  fi
+}
+
+case "$ACTION" in
+  up|connectivity-change)
+    case "${CONNECTION_ID:-}" in
+      KT_starbucks|KT_starbucks_Secure)
+        if command -v flock >/dev/null 2>&1; then
+          flock -n "/run/freepass-wifi-${IFACE}.lock" /bin/sh -c '
+            if command -v logger >/dev/null 2>&1; then
+              /usr/local/bin/freepass-wifi handle "$1" 2>&1 | logger -t freepass-wifi
+            else
+              /usr/local/bin/freepass-wifi handle "$1" >> /var/log/freepass-wifi.log 2>&1
+            fi
+          ' _ "$IFACE" &
+        else
+          run_handler &
+        fi
+        ;;
+    esac
+    ;;
+esac
