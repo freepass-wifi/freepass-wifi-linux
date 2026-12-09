@@ -2,12 +2,13 @@ package service
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/kecan0406/freepass-wifi-linux/internal/portal"
 )
 
-func withServiceHooks(t *testing.T, exists func(string) bool, sysctl func(bool, ...string) (string, error), ssidFn func(string) string) {
+func withServiceHooks(t *testing.T, exists func(string) bool, sysctl func(...string) (string, error), ssidFn func(string) string) {
 	t.Helper()
 	origExists := fileExists
 	origSysctl := runSystemctl
@@ -28,43 +29,19 @@ func withServiceHooks(t *testing.T, exists func(string) bool, sysctl func(bool, 
 	}
 }
 
-func TestDetectScope(t *testing.T) {
-	withServiceHooks(t, func(p string) bool { return p == SystemUnitPath }, nil, nil)
-	if got := detectScope(); got != ScopeSystemdSystem {
-		t.Fatalf("expected ScopeSystemdSystem, got %v", got)
-	}
+func TestCommands(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", "/cfg")
+	unit := "/cfg/systemd/user/freepass-wifi.service"
+	isUnit := func(p string) bool { return p == unit }
 
-	userPath := userUnitPath()
-	withServiceHooks(t, func(p string) bool { return userPath != "" && p == userPath }, nil, nil)
-	if userPath != "" {
-		if got := detectScope(); got != ScopeSystemdUser {
-			t.Fatalf("expected ScopeSystemdUser, got %v", got)
-		}
-	}
-
-	withServiceHooks(t, func(p string) bool { return p == DispatcherPath }, nil, nil)
-	if got := detectScope(); got != ScopeNMDispatcher {
-		t.Fatalf("expected ScopeNMDispatcher, got %v", got)
-	}
-
-	withServiceHooks(t, func(string) bool { return false }, nil, nil)
-	if got := detectScope(); got != ScopeNone {
-		t.Fatalf("expected ScopeNone, got %v", got)
-	}
-}
-
-func TestCommandsSystemdAndDispatcher(t *testing.T) {
-	// Systemd system unit: CommandOn succeeds
-	withServiceHooks(t,
-		func(p string) bool { return p == SystemUnitPath },
-		func(user bool, args ...string) (string, error) {
-			if user {
-				t.Fatalf("expected user=false for system unit")
-			}
-			if args[0] == "is-active" {
+	var calls []string
+	withServiceHooks(t, isUnit,
+		func(args ...string) (string, error) {
+			calls = append(calls, strings.Join(args, " "))
+			switch args[0] {
+			case "is-active":
 				return "active", nil
-			}
-			if args[0] == "is-enabled" {
+			case "is-enabled":
 				return "enabled", nil
 			}
 			return "", nil
@@ -74,15 +51,18 @@ func TestCommandsSystemdAndDispatcher(t *testing.T) {
 	if code := CommandOn(); code != 0 {
 		t.Fatalf("CommandOn expected 0, got %d", code)
 	}
+	want := "enable freepass-wifi,restart freepass-wifi,is-active freepass-wifi,is-enabled freepass-wifi"
+	if got := strings.Join(calls, ","); got != want {
+		t.Fatalf("CommandOn calls = %q, want %q", got, want)
+	}
 	if code := CommandOff(); code != 0 {
 		t.Fatalf("CommandOff expected 0, got %d", code)
 	}
 
 	// Systemctl failure returns 1
-	withServiceHooks(t,
-		func(p string) bool { return p == SystemUnitPath },
-		func(bool, ...string) (string, error) {
-			return "permission denied", errors.New("exit 1")
+	withServiceHooks(t, isUnit,
+		func(...string) (string, error) {
+			return "Failed to connect to bus", errors.New("exit 1")
 		},
 		nil,
 	)
@@ -93,22 +73,13 @@ func TestCommandsSystemdAndDispatcher(t *testing.T) {
 		t.Fatalf("CommandOff failure expected 1, got %d", code)
 	}
 
-	// Dispatcher scope
-	withServiceHooks(t, func(p string) bool { return p == DispatcherPath }, nil, nil)
-	if code := CommandOn(); code != 0 {
-		t.Fatalf("dispatcher CommandOn expected 0, got %d", code)
-	}
-	if code := CommandStatus(); code != 0 {
-		t.Fatalf("dispatcher CommandStatus expected 0, got %d", code)
-	}
-	if code := CommandOff(); code != 1 {
-		t.Fatalf("dispatcher CommandOff expected 1, got %d", code)
-	}
-
 	// Not installed
 	withServiceHooks(t, func(string) bool { return false }, nil, nil)
 	if code := CommandOn(); code != 1 {
 		t.Fatalf("uninstalled CommandOn expected 1, got %d", code)
+	}
+	if code := CommandOff(); code != 1 {
+		t.Fatalf("uninstalled CommandOff expected 1, got %d", code)
 	}
 	if code := CommandStatus(); code != 0 {
 		t.Fatalf("uninstalled CommandStatus expected 0, got %d", code)
