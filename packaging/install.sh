@@ -1,52 +1,42 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/sh
+# Installs freepass-wifi as a systemd user service without turning it on.
+# Run 'freepass-wifi on' afterwards; on, off and status need no sudo.
+#   ./install.sh [path/to/freepass-wifi]
+set -eu
 
-BIN_SRC="./bin/freepass-wifi"
-USER_MODE=false
-
-for arg in "$@"; do
-  case "$arg" in
-    --user)
-      USER_MODE=true
-      ;;
-    *)
-      BIN_SRC="$arg"
-      ;;
-  esac
-done
-
-BIN_DST="/usr/local/bin/freepass-wifi"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-
-if [[ ! -f "$BIN_SRC" ]]; then
-  echo "error: binary not found at $BIN_SRC (run 'make build' first)" >&2
+fail() {
+  echo "error: $*" >&2
   exit 1
-fi
+}
 
-echo "Installing $BIN_DST..."
-sudo install -m 0755 "$BIN_SRC" "$BIN_DST"
+script_dir=$(cd "$(dirname "$0")" && pwd)
+bin_src=${1:-$script_dir/freepass-wifi}
+bin_dst=/usr/local/bin/freepass-wifi
+unit_dir=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
 
-if [[ "$USER_MODE" == true ]]; then
-  if command -v systemctl >/dev/null 2>&1; then
-    USER_UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
-    mkdir -p "$USER_UNIT_DIR"
-    echo "Installing systemd user service..."
-    install -m 0644 "$SCRIPT_DIR/systemd/freepass-wifi-user.service" "$USER_UNIT_DIR/freepass-wifi.service"
-    systemctl --user daemon-reload
-    echo "Done. Run 'freepass-wifi on' to start."
-  else
-    echo "error: systemctl is required for --user installation" >&2
-    exit 1
-  fi
-elif command -v systemctl >/dev/null 2>&1 && [[ -d /etc/systemd/system ]]; then
-  echo "Installing systemd service..."
-  sudo install -m 0644 "$SCRIPT_DIR/systemd/freepass-wifi.service" /etc/systemd/system/freepass-wifi.service
-  sudo systemctl daemon-reload
-  echo "Done. Run 'sudo freepass-wifi on' to start."
-elif [[ -d /etc/NetworkManager/dispatcher.d ]]; then
-  echo "Installing NetworkManager dispatcher hook..."
-  sudo install -m 0755 "$SCRIPT_DIR/networkmanager/90-freepass-wifi" /etc/NetworkManager/dispatcher.d/90-freepass-wifi
-  echo "Done. NetworkManager dispatcher hook is active."
-else
-  echo "Done. Run 'freepass-wifi run' to start the watcher."
-fi
+[ -f "$bin_src" ] || fail "binary not found at $bin_src (run 'make build' first)"
+[ "$(id -u)" -ne 0 ] || fail "run as your own user, not root; it asks for sudo when needed"
+command -v systemctl >/dev/null 2>&1 || fail "systemd is required"
+
+echo "Installing $bin_dst..."
+sudo install -m 0755 "$bin_src" "$bin_dst"
+
+echo "Installing systemd user service..."
+mkdir -p "$unit_dir"
+cat >"$unit_dir/freepass-wifi.service" <<EOF
+[Unit]
+Description=KT_starbucks captive portal auto-consent agent
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=$bin_dst run
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+EOF
+systemctl --user daemon-reload || fail "cannot reach the systemd user manager"
+
+echo "Installed. Run 'freepass-wifi on' to start."

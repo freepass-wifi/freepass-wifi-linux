@@ -15,11 +15,7 @@ import (
 	"github.com/kecan0406/freepass-wifi-linux/internal/portal"
 )
 
-const (
-	ServiceName    = "freepass-wifi"
-	SystemUnitPath = "/etc/systemd/system/freepass-wifi.service"
-	DispatcherPath = "/etc/NetworkManager/dispatcher.d/90-freepass-wifi"
-)
+const ServiceName = "freepass-wifi"
 
 // Log writes a timestamped log line to stdout and flushes immediately.
 func Log(line string) {
@@ -178,44 +174,25 @@ func HandleOnce(cfg portal.Config, iface string, force bool) int {
 	return 0
 }
 
-// ServiceScope describes how the background service is installed.
-type ServiceScope int
-
-const (
-	ScopeNone ServiceScope = iota
-	ScopeSystemdSystem
-	ScopeSystemdUser
-	ScopeNMDispatcher
-)
-
 func userUnitPath() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(home, ".config", "systemd", "user", ServiceName+".service")
-}
-
-func detectScope() ServiceScope {
-	if fileExists(SystemUnitPath) {
-		return ScopeSystemdSystem
-	}
-	if p := userUnitPath(); p != "" {
-		if fileExists(p) {
-			return ScopeSystemdUser
+	dir := os.Getenv("XDG_CONFIG_HOME")
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return ""
 		}
+		dir = filepath.Join(home, ".config")
 	}
-	if fileExists(DispatcherPath) {
-		return ScopeNMDispatcher
-	}
-	return ScopeNone
+	return filepath.Join(dir, "systemd", "user", ServiceName+".service")
 }
 
-func systemctl(user bool, args ...string) (string, error) {
-	if user {
-		args = append([]string{"--user"}, args...)
-	}
-	out, err := exec.Command("systemctl", args...).CombinedOutput()
+func installed() bool {
+	p := userUnitPath()
+	return p != "" && fileExists(p)
+}
+
+func systemctl(args ...string) (string, error) {
+	out, err := exec.Command("systemctl", append([]string{"--user"}, args...)...).CombinedOutput()
 	return strings.TrimSpace(string(out)), err
 }
 
@@ -226,66 +203,41 @@ func systemctlFail(prefix, out string) int {
 	return fail(prefix)
 }
 
-// CommandOn enables/restarts the installed Linux service.
+const notInstalled = "service is not installed; run install.sh"
+
+// CommandOn enables the user service and restarts it so an update takes effect.
 func CommandOn() int {
-	switch detectScope() {
-	case ScopeSystemdSystem:
-		if out, err := runSystemctl(false, "enable", "--now", ServiceName); err != nil {
-			return systemctlFail("cannot start service (try sudo)", out)
-		}
-		return CommandStatus()
-	case ScopeSystemdUser:
-		if out, err := runSystemctl(true, "enable", "--now", ServiceName); err != nil {
-			return systemctlFail("cannot start user service", out)
-		}
-		return CommandStatus()
-	case ScopeNMDispatcher:
-		fmt.Println("freepass-wifi is on (NetworkManager dispatcher)")
-		return 0
-	default:
-		return fail("service is not installed; run packaging/install.sh or 'freepass-wifi run'")
+	if !installed() {
+		return fail(notInstalled)
 	}
+	if out, err := runSystemctl("enable", ServiceName); err != nil {
+		return systemctlFail("cannot enable service", out)
+	}
+	if out, err := runSystemctl("restart", ServiceName); err != nil {
+		return systemctlFail("cannot start service", out)
+	}
+	return CommandStatus()
 }
 
-// CommandOff stops/disables the installed Linux service.
+// CommandOff stops and disables the user service.
 func CommandOff() int {
-	switch detectScope() {
-	case ScopeSystemdSystem:
-		if out, err := runSystemctl(false, "disable", "--now", ServiceName); err != nil {
-			return systemctlFail("cannot stop service (try sudo)", out)
-		}
-		return CommandStatus()
-	case ScopeSystemdUser:
-		if out, err := runSystemctl(true, "disable", "--now", ServiceName); err != nil {
-			return systemctlFail("cannot stop user service", out)
-		}
-		return CommandStatus()
-	case ScopeNMDispatcher:
-		return fail("NetworkManager dispatcher is active; remove " + DispatcherPath + " to disable")
-	default:
-		return fail("service is not installed")
+	if !installed() {
+		return fail(notInstalled)
 	}
+	if out, err := runSystemctl("disable", "--now", ServiceName); err != nil {
+		return systemctlFail("cannot stop service", out)
+	}
+	return CommandStatus()
 }
 
 // CommandStatus prints the current service status.
 func CommandStatus() int {
-	switch detectScope() {
-	case ScopeSystemdSystem:
-		return reportSystemctl(false)
-	case ScopeSystemdUser:
-		return reportSystemctl(true)
-	case ScopeNMDispatcher:
-		fmt.Println("freepass-wifi is on (NetworkManager dispatcher)")
-		return 0
-	default:
+	if !installed() {
 		fmt.Println("freepass-wifi is off (not installed)")
 		return 0
 	}
-}
-
-func reportSystemctl(user bool) int {
-	activeOut, _ := runSystemctl(user, "is-active", ServiceName)
-	enabledOut, _ := runSystemctl(user, "is-enabled", ServiceName)
+	activeOut, _ := runSystemctl("is-active", ServiceName)
+	enabledOut, _ := runSystemctl("is-enabled", ServiceName)
 	switch {
 	case activeOut == "active":
 		fmt.Println("freepass-wifi is on")

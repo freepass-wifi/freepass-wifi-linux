@@ -9,7 +9,7 @@ import (
 	"github.com/kecan0406/freepass-wifi-linux/internal/service"
 )
 
-var version = "0.1.0-linux"
+var version = "dev"
 
 const usage = `usage: freepass-wifi {on,off,status,run,handle}
 
