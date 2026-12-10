@@ -1,4 +1,4 @@
-![freepass-wifi for Linux](assets/banner.png)
+![freepass-wifi for Linux](https://github.com/freepass-wifi/brand/raw/main/banner/freepass-wifi-banner-linux.png)
 
 # freepass-wifi (Linux)
 
