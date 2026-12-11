@@ -5,8 +5,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/kecan0406/freepass-wifi-linux/internal/portal"
-	"github.com/kecan0406/freepass-wifi-linux/internal/service"
+	"github.com/freepass-wifi/freepass-wifi-linux/internal/portal"
+	"github.com/freepass-wifi/freepass-wifi-linux/internal/service"
 )
 
 var version = "dev"

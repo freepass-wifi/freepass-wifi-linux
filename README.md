@@ -4,7 +4,7 @@
 
 스타벅스 와이파이(`KT_starbucks`, `KT_starbucks_Secure`)에 연결하면 와이파이 인증 페이지 없이 바로 인터넷을 쓸 수 있게 합니다. 인증 페이지의 "무료 인터넷 사용하기" 버튼을 대신 눌러 줍니다.
 
-[kecan0406/homebrew-freepass-wifi](https://github.com/kecan0406/homebrew-freepass-wifi)의 macOS 구현을 Linux(systemd / NetworkManager / `iw`) 환경에 맞게 포팅한 버전입니다.
+[freepass-wifi-macos](https://github.com/freepass-wifi/freepass-wifi-macos)의 macOS 구현을 Linux(systemd / NetworkManager / `iw`) 환경에 맞게 포팅한 버전입니다.
 
 ## 설치
 
