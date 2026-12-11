@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kecan0406/freepass-wifi-linux/internal/portal"
+	"github.com/freepass-wifi/freepass-wifi-linux/internal/portal"
 )
 
 // WifiInterface represents a wireless network interface and its current SSID.

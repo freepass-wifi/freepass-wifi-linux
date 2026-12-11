@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/kecan0406/freepass-wifi-linux/internal/portal"
+	"github.com/freepass-wifi/freepass-wifi-linux/internal/portal"
 )
 
 const ServiceName = "freepass-wifi"

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kecan0406/freepass-wifi-linux/internal/portal"
+	"github.com/freepass-wifi/freepass-wifi-linux/internal/portal"
 )
 
 func withServiceHooks(t *testing.T, exists func(string) bool, sysctl func(...string) (string, error), ssidFn func(string) string) {
